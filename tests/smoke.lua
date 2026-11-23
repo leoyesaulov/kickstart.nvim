@@ -945,6 +945,108 @@ local function run()
     check_messages 'diagnostic-wrap'
   end
 
+  -- <leader>r (custom/plugins/run.lua): each file gets its own run terminal, side by side along
+  -- the bottom, so running B doesn't kill A's still-running program; running A again replaces
+  -- only A's terminal, in place.
+  do
+    local leader_r = vim.fn.maparg('<leader>r', 'n', false, true).callback
+    if not leader_r then
+      h.fail '<leader>r has no Lua callback'
+    else
+      vim.cmd 'tabnew'
+      local code_win = vim.api.nvim_get_current_win()
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir, 'p')
+      local bufs = {}
+      for _, name in ipairs { 'run_a.py', 'run_b.py' } do
+        local path = dir .. '/' .. name
+        vim.fn.writefile({ 'print(input())' }, path) -- waits on stdin, so the program keeps running
+        local buf = vim.api.nvim_create_buf(true, false)
+        vim.api.nvim_buf_set_name(buf, path)
+        -- Skip the FileType autocmd: an LSP start scheduled now would error after the delete below.
+        vim.api.nvim_buf_call(buf, function()
+          vim.cmd 'noautocmd setlocal filetype=python'
+        end)
+        bufs[name] = buf
+      end
+      local function run_file(name)
+        vim.api.nvim_set_current_win(code_win)
+        vim.api.nvim_win_set_buf(code_win, bufs[name])
+        leader_r()
+      end
+      -- Run terminals in this tab, left to right, as { win, buf, name } (name: which file it runs).
+      local function terms()
+        local found = {}
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          local buf = vim.api.nvim_win_get_buf(win)
+          if vim.b[buf].toggle_number then
+            local bufname = vim.api.nvim_buf_get_name(buf)
+            table.insert(found, { win = win, buf = buf, name = bufname:match 'run_[ab]%.py' })
+          end
+        end
+        table.sort(found, function(x, y)
+          return vim.fn.win_screenpos(x.win)[2] < vim.fn.win_screenpos(y.win)[2]
+        end)
+        return found
+      end
+      local function running(t)
+        return vim.fn.jobwait({ vim.b[t.buf].terminal_job_id }, 0)[1] == -1
+      end
+      local function check_side_by_side(stage)
+        local t = terms()
+        if #t ~= 2 or t[1].name ~= 'run_a.py' or t[2].name ~= 'run_b.py' then
+          h.fail(('[run %s] want run terminals A | B, got %s'):format(stage, vim.inspect(t)))
+          return
+        end
+        if vim.fn.win_screenpos(t[1].win)[1] ~= vim.fn.win_screenpos(t[2].win)[1] then
+          h.fail(('[run %s] run terminals are stacked, not side by side'):format(stage))
+        end
+        for _, term in ipairs(t) do
+          if not running(term) then
+            h.fail(('[run %s] %s is no longer running'):format(stage, term.name))
+          end
+        end
+        return t
+      end
+
+      run_file 'run_a.py'
+      vim.wait(5000, function()
+        return #terms() == 1
+      end)
+      run_file 'run_b.py'
+      vim.wait(5000, function()
+        return #terms() == 2
+      end)
+      local before = check_side_by_side 'A then B'
+      if before then
+        run_file 'run_a.py'
+        vim.wait(5000, function()
+          local t = terms()
+          return #t >= 2 and t[1].buf ~= before[1].buf
+        end)
+        local after = check_side_by_side 'A again'
+        if after then
+          if vim.api.nvim_buf_is_valid(before[1].buf) then
+            h.fail "[run A again] A's previous terminal buffer was not wiped"
+          end
+          if after[2].buf ~= before[2].buf then
+            h.fail "[run A again] B's terminal was replaced too"
+          end
+        end
+      end
+
+      for _, term in ipairs(require('toggleterm.terminal').get_all(true)) do
+        term:shutdown()
+      end
+      vim.cmd 'tabclose'
+      for _, buf in pairs(bufs) do
+        vim.api.nvim_buf_delete(buf, { force = true })
+      end
+      vim.fn.delete(dir, 'rf')
+      check_messages 'run'
+    end
+  end
+
   return ('startup clean, %d plugins loaded'):format(vim.tbl_count(lazy_config.plugins))
 end
 

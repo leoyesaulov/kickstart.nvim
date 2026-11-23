@@ -80,8 +80,10 @@ function runners.java(file, done)
   end, bufnr)
 end
 
--- The terminal of the previous run, shut down when the next one starts so runs don't pile up.
-local last
+-- One terminal per file (keyed by absolute path), so running B doesn't kill A's still-running
+-- program. toggleterm lays them out side by side along the bottom: a new 'horizontal' terminal
+-- vsplits the open one. Running a file again replaces only that file's terminal, in place.
+local terms = {}
 
 local function run()
   local ft = vim.bo.filetype
@@ -98,16 +100,24 @@ local function run()
   vim.cmd 'update'
   runner(file, function(cmd, cwd)
     vim.schedule(function()
-      if last then
-        last:shutdown()
-      end
-      last = require('toggleterm.terminal').Terminal:new {
+      local old = terms[file]
+      local term = require('toggleterm.terminal').Terminal:new {
         cmd = table.concat(vim.tbl_map(vim.fn.shellescape, cmd), ' '),
         dir = cwd,
         direction = 'horizontal',
         close_on_exit = false,
       }
-      last:open(15)
+      term:open(15)
+      terms[file] = term
+      if old then
+        if old:is_open() then
+          -- Take over the old terminal's slot instead of landing at the right end. Close its window
+          -- here: toggleterm's own close would move the cursor back to the code window.
+          vim.fn.win_splitmove(term.window, old.window, { vertical = true })
+          vim.api.nvim_win_close(old.window, true)
+        end
+        old:shutdown() -- kills the old process and wipes its buffer
+      end
     end)
   end)
 end

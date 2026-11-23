@@ -449,9 +449,11 @@ Aggregated diagnostics/quickfix list — the closest analog to an IDE's "Problem
 ## Running Files
 
 `<leader>r` saves the current file and runs it in a terminal split across the bottom
-(`lua/custom/plugins/run.lua`). The program can read stdin, and the output stays open after it
-exits: `<Esc><Esc>` then `:q` to close it, or just run again, which replaces the previous run's
-terminal. It never touches your `<leader>tt` shell. Running under the debugger is still `<F5>`.
+(`lua/custom/plugins/run.lua`). Each file gets its own terminal: run a second file and it opens
+side by side with the first, and both keep running. Running the same file again replaces only that
+file's terminal, in the same spot. The program can read stdin, and the output stays open after it
+exits: `<Esc><Esc>` then `:q` to close one. It never touches your `<leader>tt` shell. Running under
+the debugger is still `<F5>`.
 
 | Filetype | Runs |
 |---|---|
