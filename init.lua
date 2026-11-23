@@ -274,6 +274,12 @@ vim.keymap.set('n', '<leader>ta', function()
   require('custom.autosave').toggle()
 end, { desc = '[T]oggle [A]utosave' })
 
+-- Javadoc skeleton above Java m... snippets (lua/custom/snippets/java.lua). Off by default.
+vim.keymap.set('n', '<leader>tj', function()
+  vim.g.java_javadoc = not vim.g.java_javadoc
+  vim.notify('Java snippet Javadoc ' .. (vim.g.java_javadoc and 'on' or 'off'), vim.log.levels.INFO)
+end, { desc = '[T]oggle [J]avadoc in Java method snippets' })
+
 -- NOTE: Here is where you install your plugins.
 require('lazy').setup({
   -- NOTE: Plugins can be added with a link (or for a github repo: 'owner/repo' link).

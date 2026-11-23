@@ -63,11 +63,12 @@ table is currently `Disabled`.
 | `<leader>ss` | Normal | Search Select Telescope (pick a picker) | init.lua:437 | Active |
 | `<leader>sw` | Normal | Search current word | init.lua:438 | Active |
 | `<leader>tD` | Normal | Toggle deleted-line preview (git) | gitsigns.lua:57 | Active |
-| `<leader>ta` | Normal | Toggle autosave (saves on buffer leave / focus loss / `:q`, not on `<Esc>`) | init.lua:266 | Active |
+| `<leader>ta` | Normal | Toggle autosave (saves on buffer leave / focus loss / `:q`, not on `<Esc>`) | init.lua:273 | Active |
 | `<leader>tb` | Normal | Toggle current-line git blame | gitsigns.lua:56 | Active |
 | `<leader>td` | Normal (global; loads neotest on first use) | Test: debug nearest (neotest, via DAP) | custom/plugins/testing.lua:30 | Active |
 | `<leader>tf` | Normal (global; loads neotest on first use) | Test: run all tests in file (neotest) | custom/plugins/testing.lua:23 | Active |
 | `<leader>th` | Normal | Toggle inlay hints (if server supports it) | init.lua:619-621 | Active |
+| `<leader>tj` | Normal | Toggle the Javadoc skeleton in Java `m…` method snippets (off by default) | init.lua:278 | Active |
 | `<leader>to` | Normal (global; loads neotest on first use) | Test: toggle output panel (neotest) | custom/plugins/testing.lua:44 | Active |
 | `<leader>tr` | Normal (global; loads neotest on first use) | Test: run nearest (neotest) | custom/plugins/testing.lua:16 | Active |
 | `<leader>ts` | Normal (global; loads neotest on first use) | Test: toggle summary panel (neotest) | custom/plugins/testing.lua:37 | Active |
@@ -131,7 +132,7 @@ table is currently `Disabled`.
 **Keymap namespace notes** (checked while adding the rows above, to avoid silent prefix-shadowing):
 - `<leader>b` / `<leader>B` are complete bindings (debug breakpoints) — bufferline deliberately
   avoids a `<leader>b*` prefix and uses bare `<Tab>`/`<S-Tab>` instead.
-- `<leader>t*` now holds `th`, `ta`, `tb`, `tD`, `tt`, `tr`, `tf`, `td`, `ts`, `to` — all distinct at
+- `<leader>t*` now holds `th`, `ta`, `tb`, `tD`, `tj`, `tt`, `tr`, `tf`, `td`, `ts`, `to` — all distinct at
   the second character (or distinguished by case, e.g. `tb` vs `tD`/`td`), so none shadows another.
 - `<leader>x*` (trouble) and `<leader>j*` (Java) and `<leader>c*` (`cv`, venv) and `<leader>g*`
   (`gg`, lazygit) were previously unused prefixes.

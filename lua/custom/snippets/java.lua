@@ -13,8 +13,9 @@
 --   mods:   a = abstract, s = static, f = final, in Java order (classes: a/f, then e/i/ei
 --           for extends/implements); d = default (interfaces only: md)
 --   e.g. mts = protected static method, fpf = private final field, clsae = abstract class extends.
--- Method snippets (m...) start with a Javadoc skeleton built from the head (see `javadoc`):
+-- Method snippets (m...) can start with a Javadoc skeleton built from the head (see `javadoc`):
 -- `@param` per (type) parameter, `@return` unless void, redrawn as you tab through it.
+-- Off by default; `vim.g.java_javadoc = true` (or <leader>tj, see init.lua) turns it on.
 --
 -- Snippets are context-aware (see `context`): each is listed only where it's valid, and member
 -- snippets take the shape of their container. Statements (sout, fori, if, ...) only in method
@@ -91,7 +92,12 @@ end
 
 -- Javadoc skeleton for a method head, from the return-type and parameter nodes' text:
 -- `@param <T>` per type parameter, `@param x` per parameter, `@return` unless void.
+-- Ends with an empty line so the declaration starts on the next one; nothing at all while
+-- `vim.g.java_javadoc` is off, checked on every redraw so the toggle applies straight away.
 local function javadoc(args)
+  if not vim.g.java_javadoc then
+    return ''
+  end
   local ret = vim.trim(table.concat(args[1], ' '))
   local params = table.concat(args[2], ' ')
   local lines = { '/**', ' *' }
@@ -123,7 +129,13 @@ local function javadoc(args)
     table.insert(lines, ' * @return')
   end
   table.insert(lines, ' */')
+  table.insert(lines, '')
   return lines
+end
+
+-- Summary-only skeleton (annotation elements), under the same switch.
+local function javadoc_summary()
+  return vim.g.java_javadoc and { '/**', ' *', ' */', '' } or ''
 end
 
 -- `"a = " + a + ", b = " + b` for the enclosing method's parameters.
@@ -491,9 +503,9 @@ local function decl_snippets()
     for _, mod in ipairs { { '', '' }, { 'a', 'abstract' }, { 's', 'static' }, { 'f', 'final' }, { 'sf', 'static final' } } do
       local trig, words = 'm' .. acc[1] .. mod[1], join(acc[2], mod[2])
       if mod[1] ~= 'a' then
-        add(trig, words .. ' method', '<>\n' .. words .. ' <> <>(<>) {\n\t<>\n}', method_nodes(true), in_type_body)
+        add(trig, words .. ' method', '<>' .. words .. ' <> <>(<>) {\n\t<>\n}', method_nodes(true), in_type_body)
       elseif acc[1] ~= 'p' then -- private abstract can't be overridden
-        add(trig, words .. ' method', '<>\n' .. words .. ' <> <>(<>);', method_nodes(false), in_abstract_body)
+        add(trig, words .. ' method', '<>' .. words .. ' <> <>(<>);', method_nodes(false), in_abstract_body)
       end
     end
 
@@ -511,14 +523,14 @@ local function decl_snippets()
   -- Interfaces: members are implicitly public, so the modifier is left out. Abstract methods
   -- have no body; static, private and default ones do. Fields are implicitly static final.
   for _, trig in ipairs { 'm', 'ma' } do
-    add(trig, 'interface method (no body)', '<>\n<> <>(<>);', method_nodes(false), in_interface)
+    add(trig, 'interface method (no body)', '<><> <>(<>);', method_nodes(false), in_interface)
   end
   for _, mod in ipairs { { 's', 'static' }, { 'p', 'private' }, { 'ps', 'private static' }, { 'd', 'default' } } do
-    add('m' .. mod[1], mod[2] .. ' interface method', '<>\n' .. mod[2] .. ' <> <>(<>) {\n\t<>\n}', method_nodes(true), in_interface)
+    add('m' .. mod[1], mod[2] .. ' interface method', '<>' .. mod[2] .. ' <> <>(<>) {\n\t<>\n}', method_nodes(true), in_interface)
   end
   -- Annotation elements take no parameters and can't be void.
   for _, trig in ipairs { 'm', 'ma' } do
-    add(trig, 'annotation element', '/**\n *\n */\n<> <>();', { i(1, 'String'), i(2, 'name') }, in_annotation)
+    add(trig, 'annotation element', '<><> <>();', { f(javadoc_summary), i(1, 'String'), i(2, 'name') }, in_annotation)
   end
   for _, trig in ipairs { 'f', 'fs', 'ff', 'fsf' } do
     add(trig, 'constant (implicitly public static final)', '<> <> = <>;', { i(1, 'Type'), i(2, 'NAME'), i(3) }, in_constant_body)

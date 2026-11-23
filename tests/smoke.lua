@@ -634,43 +634,52 @@ local function run()
       h.fail('java snippets: ' .. trig .. ' is listed in no context')
     end
   end
-  -- Method snippets (m...) start with a Javadoc skeleton; nothing else does.
+  -- Javadoc is off by default (vim.g.java_javadoc unset): no snippet starts with one.
+  if vim.g.java_javadoc then
+    h.fail 'vim.g.java_javadoc should default to off'
+  end
   for _, case in ipairs {
-    { 'class', { 'class A {', '    X', '}' }, { 'm', 'mps', 'mta' } },
+    { 'class', { 'class A {', '    X', '}' }, { 'm', 'mps', 'mta', 'get', 'gs', 'ctor', 'psvm', 'test', 'fp' } },
     { 'interface', { 'interface I {', '    X', '}' }, { 'm', 'md', 'ms' } },
     { 'annotation', { '@interface An {', '    X', '}' }, { 'm' } },
   } do
     local got = listed(case[1], case[2])
     for _, trig in ipairs(case[3]) do
-      if got[trig] and not body_of(got[trig], true):match '^/%*%*\n %*\n %*/\n' then
-        h.fail(('java snippet %s (%s) has no Javadoc skeleton: %q'):format(trig, case[1], body_of(got[trig], true)))
+      if got[trig] and body_of(got[trig], true):match '^/%*%*' then
+        h.fail(('java snippet %s (%s) has a Javadoc with it off: %q'):format(trig, case[1], body_of(got[trig], true)))
       end
-    end
-  end
-  local got_class = listed('class', { 'class A {', '    X', '}' })
-  for _, trig in ipairs { 'get', 'gs', 'ctor', 'psvm', 'test', 'fp' } do
-    if got_class[trig] and body_of(got_class[trig], true):match '^/%*%*' then
-      h.fail(('java snippet %s should not get a Javadoc'):format(trig))
     end
   end
   vim.api.nvim_buf_delete(ctx_buf, { force = true })
 
-  -- The Javadoc follows the method head: typing into the placeholders and tabbing on redraws it.
+  -- With vim.g.java_javadoc on, m... snippets get a Javadoc that follows the method head: typing
+  -- into the placeholders and tabbing on redraws it. Off, the declaration is all there is.
   local doc_buf = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(doc_buf)
   vim.cmd 'noautocmd setlocal filetype=java'
   vim.bo[doc_buf].expandtab, vim.bo[doc_buf].shiftwidth = true, 4
   local ls = require 'luasnip'
-  local function doc_expand(head)
-    vim.api.nvim_buf_set_lines(doc_buf, 0, -1, false, { 'class A {', '    ', '}' })
-    ls.snip_expand(by_trig.m, { pos = { 1, 4 } })
+  local function variant(desc)
+    for _, sn in ipairs(java_snippets) do
+      if sn.trigger == 'm' and table.concat(sn.dscr, ' ') == desc then
+        return sn
+      end
+    end
+    error('no m snippet ' .. desc)
+  end
+  local function doc_expand(head, sn, container)
+    vim.api.nvim_buf_set_lines(doc_buf, 0, -1, false, { container or 'class A {', '    ', '}' })
+    ls.snip_expand(sn or by_trig.m, { pos = { 1, 4 } })
     for _, text in ipairs(head) do
       ls.session.current_nodes[doc_buf]:set_text { text }
       ls.jump(1)
     end
-    ls.unlink_current()
+    if ls.get_active_snip() then -- a snippet with no $0 is already left after its last field
+      ls.unlink_current()
+    end
     return vim.api.nvim_buf_get_lines(doc_buf, 1, -2, false)
   end
+  vim.g.java_javadoc = true
   for _, case in ipairs {
     { {}, { '    /**', '     *', '     */', '    public void name() {' } },
     {
@@ -694,6 +703,31 @@ local function run()
     local got = vim.list_slice(doc_expand(case[1]), 1, #case[2])
     if not vim.deep_equal(got, case[2]) then
       h.fail(('java m snippet with head %s gave %s, want %s'):format(vim.inspect(case[1]), vim.inspect(got), vim.inspect(case[2])))
+    end
+  end
+  for _, case in ipairs {
+    {
+      'interface I {',
+      'interface method (no body)',
+      { 'void', 'run', 'int a' },
+      { '    /**', '     *', '     * @param a', '     */', '    void run(int a);' },
+    },
+    { '@interface An {', 'annotation element', {}, { '    /**', '     *', '     */', '    String name();' } },
+  } do
+    local got = doc_expand(case[3], variant(case[2]), case[1])
+    if not vim.deep_equal(got, case[4]) then
+      h.fail(('java %s with Javadoc on gave %s, want %s'):format(case[2], vim.inspect(got), vim.inspect(case[4])))
+    end
+  end
+  vim.g.java_javadoc = nil
+  for _, case in ipairs {
+    { by_trig.m, 'class A {', { 'void', 'run', 'int a' }, { '    public void run(int a) {', '        ', '    }' } },
+    { variant 'interface method (no body)', 'interface I {', { 'void', 'run', 'int a' }, { '    void run(int a);' } },
+    { variant 'annotation element', '@interface An {', {}, { '    String name();' } },
+  } do
+    local got = doc_expand(case[3], case[1], case[2])
+    if not vim.deep_equal(got, case[4]) then
+      h.fail(('java m snippet with Javadoc off gave %s, want %s'):format(vim.inspect(got), vim.inspect(case[4])))
     end
   end
   vim.api.nvim_buf_delete(doc_buf, { force = true })
