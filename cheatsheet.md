@@ -274,6 +274,7 @@ this list** — it's started separately with its own lifecycle, see [Java](#java
 
 | Key | Mode | Action |
 |---|---|---|
+| `K` | Normal | Show docs for the symbol under the cursor (press again to jump into the float, `q` closes) |
 | `grn` | Normal | Rename symbol |
 | `gra` | Normal, Visual | Code action |
 | `grr` | Normal | Goto references |
@@ -317,7 +318,7 @@ either** — clangd's own `textDocument/formatting` covers it via LSP fallback.
 | Key | Action |
 |---|---|
 | `<Tab>` / `<S-Tab>` | Move right/left through snippet placeholders (Insert/Select mode) |
-| `<C-space>` | Open completion menu / show docs if already open |
+| `<C-space>` | Open completion menu / toggle docs if already open (docs open by themselves after 500ms) |
 | `<C-n>` / `<C-p>` or `<Down>` / `<Up>` | Select next / previous item |
 | `<C-y>` | Accept selected completion |
 | `<C-e>` | Hide completion menu |
@@ -645,6 +646,10 @@ under `stdpath('cache')/jdtls-workspace/<project>`.
 | `<leader>r` | Run this file's `main` in a split terminal, see [Running Files](#running-files) (works without jdtls too) |
 | `<leader>jg` | Generate menu, like IntelliJ's Alt+Insert: Constructors… / Getters… / Setters… / Getters and Setters… / `toString()` / `equals()`/`hashCode()` / Override/Implement Methods… |
 | `<leader>ji` | Implement/override methods, like IntelliJ's Ctrl+I: stubs for the abstract methods of the class's interfaces and parent classes |
+
+`K` on a method or class shows its Javadoc, including for JDK and Maven/Gradle library code:
+jdtls downloads library sources (`java.maven.downloadSources`, `java.eclipse.downloadSources`)
+the first time it imports a project, so library docs can take a moment to appear.
 
 Each generate action opens a checkbox list of the class's fields (`[x] name: Type`), so you pick
 which fields go into the constructor or get accessors. Getters/setters start with every field

@@ -579,6 +579,12 @@ require('lazy').setup({
             vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = 'LSP: ' .. desc })
           end
 
+          -- Show documentation for the symbol under the cursor. Press K again to jump into the
+          -- float (scroll / yank); q or <Esc> closes it.
+          map('K', function()
+            vim.lsp.buf.hover { border = 'rounded', max_width = math.min(100, math.floor(vim.o.columns * 0.7)), max_height = math.floor(vim.o.lines * 0.5) }
+          end, 'Hover documentation')
+
           -- Rename the variable under your cursor.
           --  Most Language Servers support renaming across files, etc.
           map('grn', vim.lsp.buf.rename, '[R]e[n]ame')
@@ -975,9 +981,9 @@ require('lazy').setup({
       },
 
       completion = {
-        -- By default, you may press `<c-space>` to show the documentation.
-        -- Optionally, set `auto_show = true` to show the documentation after a delay.
-        documentation = { auto_show = false, auto_show_delay_ms = 500 },
+        -- The selected item's documentation opens beside the menu after 500ms.
+        -- `<c-space>` still toggles it.
+        documentation = { auto_show = true, auto_show_delay_ms = 500 },
       },
 
       sources = {

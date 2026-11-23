@@ -109,6 +109,9 @@ return {
       local settings = {
         java = {
           signatureHelp = { enabled = true },
+          -- Fetch library sources so hover/completion show Javadoc, not just signatures.
+          eclipse = { downloadSources = true }, -- Gradle
+          maven = { downloadSources = true },
           -- Indent generated code like this buffer (tabs vs. spaces, width); kept in sync per
           -- buffer by lua/custom/jdtls_indent.lua.
           format = require('custom.jdtls_indent').format_settings(0),

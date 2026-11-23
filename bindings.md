@@ -67,7 +67,7 @@ table is currently `Disabled`.
 | `<leader>tb` | Normal | Toggle current-line git blame | gitsigns.lua:56 | Active |
 | `<leader>td` | Normal (global; loads neotest on first use) | Test: debug nearest (neotest, via DAP) | custom/plugins/testing.lua:30 | Active |
 | `<leader>tf` | Normal (global; loads neotest on first use) | Test: run all tests in file (neotest) | custom/plugins/testing.lua:23 | Active |
-| `<leader>th` | Normal | Toggle inlay hints (if server supports it) | init.lua:619-621 | Active |
+| `<leader>th` | Normal | Toggle inlay hints (if server supports it) | init.lua:663-666 | Active |
 | `<leader>tj` | Normal | Toggle the Javadoc skeleton in Java `m…` method snippets (off by default) | init.lua:278 | Active |
 | `<leader>to` | Normal (global; loads neotest on first use) | Test: toggle output panel (neotest) | custom/plugins/testing.lua:44 | Active |
 | `<leader>tr` | Normal (global; loads neotest on first use) | Test: run nearest (neotest) | custom/plugins/testing.lua:16 | Active |
@@ -93,7 +93,7 @@ table is currently `Disabled`.
 | `<C-k>` | Insert (blink.cmp) | Toggle signature help | blink.cmp default | Active |
 | `<C-l>` | Normal | Move focus to window right | init.lua:198 | Active |
 | `<C-n>` / `<C-p>`, `<Down>` / `<Up>` | Insert (blink.cmp) | Select next / previous completion item | blink.cmp default | Active |
-| `<C-space>` | Insert (blink.cmp) | Open completion menu / show docs if open | blink.cmp default | Active |
+| `<C-space>` | Insert (blink.cmp) | Open completion menu / toggle docs if open (docs also open by themselves after 500ms) | blink.cmp default | Active |
 | `<C-w>d` | Normal | Show diagnostics under cursor in a float (cursor line already shows them wrapped below the code) | Neovim built-in | Active |
 | `<C-y>` | Insert (blink.cmp) | Accept selected completion | blink.cmp default | Active |
 | `<Tab>` / `<S-Tab>` | Insert, Select (blink.cmp) | Move through snippet placeholders (keeps current placeholder text) | blink.cmp default | Active |
@@ -113,15 +113,16 @@ table is currently `Disabled`.
 | `gc` | Normal, Visual | Toggle comment over a motion (`gcap`) / on the selected lines. Java: several lines get wrapped in `/*` `*/`; on a `/* */` block, uncomments it | Neovim built-in; Java: custom/block_comment.lua | Active |
 | `gc` | Operator | Comment-block text object (`dgc` deletes the block). Java: also selects a `/* */` block | Neovim built-in; Java: custom/block_comment.lua | Active |
 | `gcc` | Normal | Toggle comment on the current line (`3gcc` for 3 lines). Java: inside a `/* */` block, uncomments the whole block; `3gcc` wraps in `/* */` | Neovim built-in; Java: custom/block_comment.lua | Active |
-| `gO` | Normal | Open document symbols (only if the LSP supports it; else Neovim's built-in outline, e.g. markdown headings) | init.lua:573-575 | Active |
-| `gW` | Normal | Open workspace symbols | init.lua:579 | Active |
-| `gra` | Normal, Visual | LSP code action | init.lua:549 | Active |
-| `grd` | Normal | LSP goto definition (`<C-t>` jumps back) | init.lua:561 | Active |
-| `grD` | Normal | LSP goto declaration | init.lua:565 | Active |
-| `gri` | Normal | LSP goto implementation | init.lua:556 | Active |
-| `grn` | Normal | LSP rename symbol | init.lua:545 | Active |
-| `grr` | Normal | LSP goto references | init.lua:552 | Active |
-| `grt` | Normal | LSP goto type definition | init.lua:584 | Active |
+| `gO` | Normal | Open document symbols (only if the LSP supports it; else Neovim's built-in outline, e.g. markdown headings) | init.lua:618-620 | Active |
+| `gW` | Normal | Open workspace symbols | init.lua:624 | Active |
+| `gra` | Normal, Visual | LSP code action | init.lua:594 | Active |
+| `grd` | Normal | LSP goto definition (`<C-t>` jumps back) | init.lua:606 | Active |
+| `grD` | Normal | LSP goto declaration | init.lua:610 | Active |
+| `gri` | Normal | LSP goto implementation | init.lua:601 | Active |
+| `grn` | Normal | LSP rename symbol | init.lua:590 | Active |
+| `grr` | Normal | LSP goto references | init.lua:597 | Active |
+| `grt` | Normal | LSP goto type definition | init.lua:629 | Active |
+| `K` | Normal | LSP hover: docs for the symbol under the cursor in a bordered float; press again to jump into it (`q` closes) | init.lua:584-586 | Active |
 | `sa}` (linewise) | Normal (`saip}`, `sa2j}`), Visual-line (mini.surround default) | Wrap lines in `{`/`}` on their own lines and indent them (`respect_selection_type`) | mini.surround default | Active |
 | `saiw)` | Normal (mini.surround default) | Surround add around inner word with `)` | mini.surround default | Active |
 | `sd'` | Normal (mini.surround default) | Surround delete `'` | mini.surround default | Active |
