@@ -268,6 +268,9 @@ require('custom.ts_stale_highlight').setup()
 -- Cursor-line diagnostics: re-wrap to the new width when a window is resized.
 require('custom.diagnostic_wrap').setup()
 
+-- Stop language servers that have had no buffers for 5 minutes (RAM; restarted on demand).
+require('custom.lsp_idle').setup()
+
 -- Autosave when you leave a file (window move, buffer switch, focus loss, :q), not on <Esc>.
 require('custom.autosave').setup()
 vim.keymap.set('n', '<leader>ta', function()
@@ -283,7 +286,7 @@ end, { desc = '[T]oggle [J]avadoc in Java method snippets' })
 -- NOTE: Here is where you install your plugins.
 require('lazy').setup({
   -- NOTE: Plugins can be added with a link (or for a github repo: 'owner/repo' link).
-  { 'NMAC427/guess-indent.nvim', opts = {} }, -- Detect tabstop and shiftwidth automatically (opts = {} makes lazy call setup())
+  { 'NMAC427/guess-indent.nvim', event = 'BufReadPre', opts = {} }, -- Detect tabstop and shiftwidth automatically (opts = {} makes lazy call setup())
 
   -- NOTE: Plugins can also be added by using a table,
   -- with the first argument being the link and the following
@@ -309,6 +312,7 @@ require('lazy').setup({
   -- See `:help gitsigns` to understand what the configuration keys do
   { -- Adds git related signs to the gutter, as well as utilities for managing changes
     'lewis6991/gitsigns.nvim',
+    event = { 'BufReadPre', 'BufNewFile' },
     opts = {
       signs = {
         add = { text = '+' },
@@ -401,7 +405,66 @@ require('lazy').setup({
 
   { -- Fuzzy Finder (files, lsp, etc)
     'nvim-telescope/telescope.nvim',
-    event = 'VimEnter',
+    -- Loaded on first use (a key below, :Telescope, or a vim.ui.select picker), not at startup.
+    cmd = 'Telescope',
+    keys = (function()
+      local function builtin(name, opts)
+        return function()
+          require('telescope.builtin')[name](opts)
+        end
+      end
+      return {
+        { '<leader>sh', builtin 'help_tags', desc = '[S]earch [H]elp' },
+        { '<leader>sk', builtin 'keymaps', desc = '[S]earch [K]eymaps' },
+        { '<leader>sf', builtin 'find_files', desc = '[S]earch [F]iles' },
+        { '<leader>ss', builtin 'builtin', desc = '[S]earch [S]elect Telescope' },
+        { '<leader>sw', builtin 'grep_string', desc = '[S]earch current [W]ord' },
+        { '<leader>sg', builtin 'live_grep', desc = '[S]earch by [G]rep' },
+        { '<leader>sd', builtin 'diagnostics', desc = '[S]earch [D]iagnostics' },
+        { '<leader>sr', builtin 'resume', desc = '[S]earch [R]esume' },
+        { '<leader>s.', builtin 'oldfiles', desc = '[S]earch Recent Files ("." for repeat)' },
+        { '<leader><leader>', builtin 'buffers', desc = '[ ] Find existing buffers' },
+        {
+          '<leader>/',
+          function()
+            -- You can pass additional configuration to Telescope to change the theme, layout, etc.
+            require('telescope.builtin').current_buffer_fuzzy_find(require('telescope.themes').get_dropdown {
+              winblend = 10,
+              previewer = false,
+            })
+          end,
+          desc = '[/] Fuzzily search in current buffer',
+        },
+        -- It's also possible to pass additional configuration options.
+        --  See `:help telescope.builtin.live_grep()` for information about particular keys
+        {
+          '<leader>s/',
+          builtin('live_grep', { grep_open_files = true, prompt_title = 'Live Grep in Open Files' }),
+          desc = '[S]earch [/] in Open Files',
+        },
+        -- Shortcut for searching your Neovim configuration files
+        {
+          '<leader>sn',
+          function()
+            require('telescope.builtin').find_files { cwd = vim.fn.stdpath 'config' }
+          end,
+          desc = '[S]earch [N]eovim files',
+        },
+      }
+    end)(),
+    init = function()
+      -- telescope-ui-select replaces vim.ui.select when telescope loads. Until then, this stub
+      -- loads it on the first picker (code actions, venv-selector, ...) and hands the call over.
+      local builtin_select = vim.ui.select
+      local function stub(...)
+        require('lazy').load { plugins = { 'telescope.nvim' } }
+        if vim.ui.select == stub then -- ui-select didn't install itself: use Neovim's own
+          vim.ui.select = builtin_select
+        end
+        return vim.ui.select(...)
+      end
+      vim.ui.select = stub
+    end,
     dependencies = {
       'nvim-lua/plenary.nvim',
       { -- If encountering errors, see telescope-fzf-native README for installation instructions
@@ -465,41 +528,7 @@ require('lazy').setup({
       pcall(require('telescope').load_extension, 'fzf')
       pcall(require('telescope').load_extension, 'ui-select')
 
-      -- See `:help telescope.builtin`
-      local builtin = require 'telescope.builtin'
-      vim.keymap.set('n', '<leader>sh', builtin.help_tags, { desc = '[S]earch [H]elp' })
-      vim.keymap.set('n', '<leader>sk', builtin.keymaps, { desc = '[S]earch [K]eymaps' })
-      vim.keymap.set('n', '<leader>sf', builtin.find_files, { desc = '[S]earch [F]iles' })
-      vim.keymap.set('n', '<leader>ss', builtin.builtin, { desc = '[S]earch [S]elect Telescope' })
-      vim.keymap.set('n', '<leader>sw', builtin.grep_string, { desc = '[S]earch current [W]ord' })
-      vim.keymap.set('n', '<leader>sg', builtin.live_grep, { desc = '[S]earch by [G]rep' })
-      vim.keymap.set('n', '<leader>sd', builtin.diagnostics, { desc = '[S]earch [D]iagnostics' })
-      vim.keymap.set('n', '<leader>sr', builtin.resume, { desc = '[S]earch [R]esume' })
-      vim.keymap.set('n', '<leader>s.', builtin.oldfiles, { desc = '[S]earch Recent Files ("." for repeat)' })
-      vim.keymap.set('n', '<leader><leader>', builtin.buffers, { desc = '[ ] Find existing buffers' })
-
-      -- Slightly advanced example of overriding default behavior and theme
-      vim.keymap.set('n', '<leader>/', function()
-        -- You can pass additional configuration to Telescope to change the theme, layout, etc.
-        builtin.current_buffer_fuzzy_find(require('telescope.themes').get_dropdown {
-          winblend = 10,
-          previewer = false,
-        })
-      end, { desc = '[/] Fuzzily search in current buffer' })
-
-      -- It's also possible to pass additional configuration options.
-      --  See `:help telescope.builtin.live_grep()` for information about particular keys
-      vim.keymap.set('n', '<leader>s/', function()
-        builtin.live_grep {
-          grep_open_files = true,
-          prompt_title = 'Live Grep in Open Files',
-        }
-      end, { desc = '[S]earch [/] in Open Files' })
-
-      -- Shortcut for searching your Neovim configuration files
-      vim.keymap.set('n', '<leader>sn', function()
-        builtin.find_files { cwd = vim.fn.stdpath 'config' }
-      end, { desc = '[S]earch [N]eovim files' })
+      -- Keymaps: see `keys` above (`:help telescope.builtin`).
     end,
   },
 
@@ -519,11 +548,14 @@ require('lazy').setup({
   {
     -- Main LSP Configuration
     'neovim/nvim-lspconfig',
+    -- Loaded with the first file rather than at startup: it pulls in blink, LuaSnip, mason and
+    -- fidget, which was ~40 ms of a ~90 ms start.
+    event = { 'BufReadPre', 'BufNewFile' },
     dependencies = {
       -- Automatically install LSPs and related tools to stdpath for Neovim
       -- Mason must be loaded before its dependents so we need to set it up here.
       -- NOTE: `opts = {}` is the same as calling `require('mason').setup({})`
-      { 'mason-org/mason.nvim', opts = {} },
+      { 'mason-org/mason.nvim', cmd = { 'Mason', 'MasonInstall', 'MasonUninstall', 'MasonUpdate', 'MasonLog' }, opts = {} },
       'mason-org/mason-lspconfig.nvim',
       'WhoIsSethDaniel/mason-tool-installer.nvim',
 
@@ -574,6 +606,7 @@ require('lazy').setup({
           --
           -- In this case, we create a function that lets us more easily define mappings specific
           -- for LSP related items. It sets the mode, buffer and description for us each time.
+          -- Telescope pickers are wrapped in functions so attaching doesn't load telescope.
           local map = function(keys, func, desc, mode)
             mode = mode or 'n'
             vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = 'LSP: ' .. desc })
@@ -594,16 +627,22 @@ require('lazy').setup({
           map('gra', vim.lsp.buf.code_action, '[G]oto Code [A]ction', { 'n', 'x' })
 
           -- Find references for the word under your cursor.
-          map('grr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
+          map('grr', function()
+            require('telescope.builtin').lsp_references()
+          end, '[G]oto [R]eferences')
 
           -- Jump to the implementation of the word under your cursor.
           --  Useful when your language has ways of declaring types without an actual implementation.
-          map('gri', require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
+          map('gri', function()
+            require('telescope.builtin').lsp_implementations()
+          end, '[G]oto [I]mplementation')
 
           -- Jump to the definition of the word under your cursor.
           --  This is where a variable was first declared, or where a function is defined, etc.
           --  To jump back, press <C-t>.
-          map('grd', require('telescope.builtin').lsp_definitions, '[G]oto [D]efinition')
+          map('grd', function()
+            require('telescope.builtin').lsp_definitions()
+          end, '[G]oto [D]efinition')
 
           -- WARN: This is not Goto Definition, this is Goto Declaration.
           --  For example, in C this would take you to the header.
@@ -616,17 +655,23 @@ require('lazy').setup({
           --  Only mapped when the server supports it, so servers like tailwindcss (which attach to
           --  markdown) don't shadow Neovim's built-in `gO` outline with an error.
           if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentSymbol, event.buf) then
-            map('gO', require('telescope.builtin').lsp_document_symbols, 'Open Document Symbols')
+            map('gO', function()
+              require('telescope.builtin').lsp_document_symbols()
+            end, 'Open Document Symbols')
           end
 
           -- Fuzzy find all the symbols in your current workspace.
           --  Similar to document symbols, except searches over your entire project.
-          map('gW', require('telescope.builtin').lsp_dynamic_workspace_symbols, 'Open Workspace Symbols')
+          map('gW', function()
+            require('telescope.builtin').lsp_dynamic_workspace_symbols()
+          end, 'Open Workspace Symbols')
 
           -- Jump to the type of the word under your cursor.
           --  Useful when you're not sure what type a variable is and you want to see
           --  the definition of its *type*, not where it was *defined*.
-          map('grt', require('telescope.builtin').lsp_type_definitions, '[G]oto [T]ype Definition')
+          map('grt', function()
+            require('telescope.builtin').lsp_type_definitions()
+          end, '[G]oto [T]ype Definition')
 
           -- The following two autocommands are used to highlight references of the
           -- word under your cursor when your cursor rests there for a little while.
@@ -729,20 +774,53 @@ require('lazy').setup({
         --    https://github.com/pmizio/typescript-tools.nvim
         --
         -- But for many setups, the LSP (`ts_ls`) will work just fine
-        ts_ls = {},
-        html = {},
-        cssls = {},
-        tailwindcss = {},
-        jsonls = {
-          settings = {
-            json = {
-              schemas = require('schemastore').json.schemas(),
-              validate = { enable = true },
-            },
+        ts_ls = {
+          -- RAM: by default typescript-language-server runs three tsserver processes (syntax,
+          -- semantic, typings installer), ~500 MB together. Keep just the semantic one and cap its heap.
+          init_options = {
+            hostInfo = 'neovim',
+            maxTsServerMemory = 2048,
+            disableAutomaticTypingAcquisition = true,
+            tsserver = { useSyntaxServer = 'never' },
           },
         },
+        html = {},
+        cssls = {},
+        tailwindcss = {
+          -- lspconfig's defaults attach to ~50 filetypes (markdown included) and fall back to any
+          -- `.git` root, so every README in a git repo spawned a ~130 MB server. Only web files, and
+          -- only in projects that actually use Tailwind (config file, or `tailwindcss` in package.json).
+          filetypes = { 'html', 'css', 'scss', 'javascriptreact', 'typescriptreact', 'vue', 'svelte', 'astro' },
+          root_dir = function(bufnr, on_dir)
+            local fname = vim.api.nvim_buf_get_name(bufnr)
+            local markers = {
+              'tailwind.config.js',
+              'tailwind.config.cjs',
+              'tailwind.config.mjs',
+              'tailwind.config.ts',
+              'postcss.config.js',
+              'postcss.config.cjs',
+              'postcss.config.mjs',
+              'postcss.config.ts',
+            }
+            markers = require('lspconfig.util').insert_package_json(markers, 'tailwindcss', fname)
+            local found = vim.fs.find(markers, { path = fname, upward = true })[1]
+            if found then
+              on_dir(vim.fs.dirname(found))
+            end
+          end,
+        },
+        jsonls = {
+          settings = { json = { validate = { enable = true } } },
+          -- SchemaStore's catalog (~1500 schemas, ~1 MB of Lua tables) is built only when jsonls starts.
+          before_init = function(_, config)
+            config.settings.json.schemas = require('schemastore').json.schemas()
+          end,
+        },
         eslint = {},
-        emmet_language_server = {},
+        emmet_language_server = {
+          filetypes = { 'html', 'css', 'scss', 'javascriptreact', 'typescriptreact' },
+        },
         dockerls = {},
         docker_compose_language_service = {}, -- runs on `yaml.docker-compose` (lua/custom/filetypes.lua)
         yamlls = {
@@ -752,11 +830,13 @@ require('lazy').setup({
             yaml = {
               -- Use SchemaStore.nvim's bundled catalog instead of yamlls's own downloader.
               schemaStore = { enable = false, url = '' },
-              schemas = require('schemastore').yaml.schemas(),
               validate = true,
               keyOrdering = false,
             },
           },
+          before_init = function(_, config)
+            config.settings.yaml.schemas = require('schemastore').yaml.schemas()
+          end,
         },
         -- Not from Mason: its nginx-language-server package needs Python <3.14, which current
         -- Arch/Homebrew no longer ship. install.sh installs it with `uv tool install --python 3.13`
@@ -909,7 +989,7 @@ require('lazy').setup({
 
   { -- Autocompletion
     'saghen/blink.cmp',
-    event = 'VimEnter',
+    event = { 'InsertEnter', 'CmdlineEnter' }, -- (also loaded with nvim-lspconfig, for its capabilities)
     version = '1.*',
     dependencies = {
       -- Snippet Engine
@@ -1022,14 +1102,13 @@ require('lazy').setup({
 
       snippets = { preset = 'luasnip' },
 
-      -- Blink.cmp includes an optional, recommended rust fuzzy matcher,
-      -- which automatically downloads a prebuilt binary when enabled.
-      --
-      -- By default, we use the Lua implementation instead, but you may enable
-      -- the rust implementation via `'prefer_rust_with_warning'`
+      -- Blink.cmp's Rust fuzzy matcher (a prebuilt binary, downloaded on first start) instead of
+      -- the Lua one: jdtls/tsserver can return thousands of items, and re-filtering them in Lua on
+      -- every keystroke costs CPU and GC churn. Falls back to Lua, with a warning, if the download
+      -- fails. lua/custom/completion_usage.lua only adjusts score_offset, so it works with either.
       --
       -- See :h blink-cmp-config-fuzzy for more information
-      fuzzy = { implementation = 'lua' },
+      fuzzy = { implementation = 'prefer_rust_with_warning' },
 
       -- Shows a signature help window while you type arguments for a function
       signature = { enabled = true },
@@ -1065,7 +1144,7 @@ require('lazy').setup({
   },
 
   -- Highlight todo, notes, etc in comments
-  { 'folke/todo-comments.nvim', event = 'VimEnter', dependencies = { 'nvim-lua/plenary.nvim' }, opts = { signs = false } },
+  { 'folke/todo-comments.nvim', event = { 'BufReadPost', 'BufNewFile' }, dependencies = { 'nvim-lua/plenary.nvim' }, opts = { signs = false } },
 
   { -- Collection of various small independent plugins/modules
     'echasnovski/mini.nvim',
@@ -1158,6 +1237,12 @@ require('lazy').setup({
       vim.api.nvim_create_autocmd('FileType', {
         group = vim.api.nvim_create_augroup('kickstart-treesitter', { clear = true }),
         callback = function(ev)
+          -- Big or minified files (lua/custom/bigfile.lua) open as plain text: no treesitter,
+          -- no regex syntax.
+          if require('custom.bigfile').is_big(ev.buf) then
+            vim.bo[ev.buf].syntax = ''
+            return
+          end
           if not pcall(vim.treesitter.start) then
             return
           end
@@ -1208,6 +1293,12 @@ require('lazy').setup({
   -- In normal mode type `<space>sh` then write `lazy.nvim-plugin`
   -- you can continue same window with `<space>sr` which resumes last telescope search
 }, {
+  performance = {
+    rtp = {
+      -- Built-in runtime plugins this config never uses (neo-tree replaces netrw).
+      disabled_plugins = { 'gzip', 'tarPlugin', 'zipPlugin', 'tohtml', 'tutor', 'netrwPlugin' },
+    },
+  },
   ui = {
     -- If you are using a Nerd Font: set icons to an empty table which will use the
     -- default lazy.nvim defined Nerd Font icons, otherwise define a unicode icons table

@@ -4,7 +4,7 @@ local M = {}
 
 -- macOS ships a stub /usr/bin/java that only prints "Unable to locate a Java Runtime", and
 -- brew's openjdk is keg-only (not on PATH) — so look for a real JDK before falling back to PATH.
-function M.find_java()
+local function lookup()
   local candidates = {}
   if vim.env.JAVA_HOME and vim.env.JAVA_HOME ~= '' then
     table.insert(candidates, vim.env.JAVA_HOME .. '/bin/java')
@@ -27,6 +27,16 @@ function M.find_java()
     return 'java'
   end
   return nil
+end
+
+-- The lookup spawns /usr/libexec/java_home synchronously on macOS, so do it once per session
+-- (a found JDK is cached; a miss is retried, in case one was installed meanwhile).
+local found
+
+--- Path of a real `java` executable, or nil.
+function M.find_java()
+  found = found or lookup()
+  return found
 end
 
 return M

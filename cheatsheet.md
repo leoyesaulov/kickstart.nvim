@@ -272,6 +272,11 @@ Triggered on `LspAttach`, buffer-local. Configured servers: `gopls`, `pyright`, 
 `marksman` (markdown). **Java (`jdtls`) is not in
 this list** — it's started separately with its own lifecycle, see [Java](#java).
 
+A server with no buffers left is stopped after ~5 minutes to free its memory
+(`lua/custom/lsp_idle.lua`); opening a matching file starts it again. `:LspIdle` lists the clients
+and how long each has been idle. Files over 1 MB, or with a line over 5000 characters, open as
+plain text: no treesitter, syntax or indent guides (`lua/custom/bigfile.lua`).
+
 | Key | Mode | Action |
 |---|---|---|
 | `K` | Normal | Show docs for the symbol under the cursor (press again to jump into the float, `q` closes) |
@@ -809,7 +814,10 @@ that, run `:JdtWipeDataAndRestart`.
 ## Web Dev
 
 LSP servers: `ts_ls` (JS/TS/React), `html`, `cssls`, `tailwindcss`, `jsonls`, `eslint`,
-`emmet_language_server` (fast markup/CSS expansion). Formatting on save via prettierd/prettier
+`emmet_language_server` (fast markup/CSS expansion). To save RAM, `ts_ls` runs a single tsserver
+(no separate syntax server or typings installer, heap capped at 2 GB), `tailwindcss` only starts in
+projects with a Tailwind/PostCSS config or `tailwindcss` in `package.json`, and neither it nor emmet
+attaches to markdown. Formatting on save via prettierd/prettier
 for js/ts/jsx/tsx/html/css/scss/json/yaml (see [Formatting](#formatting)). ESLint's code actions
 (`gra`) cover quick-fixes like unused imports.
 

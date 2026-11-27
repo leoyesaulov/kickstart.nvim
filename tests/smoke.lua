@@ -179,6 +179,81 @@ local function run()
     vim.api.nvim_buf_delete(buf, { force = true })
   end
   usage.state_dir = real_state_dir
+  local pruned = usage.prune({ a = 5, b = 1, c = 9, d = 3 }, 2)
+  if not vim.deep_equal(pruned, { a = 5, c = 9 }) then
+    h.fail(('completion_usage.prune kept %s, want { a = 5, c = 9 }'):format(vim.inspect(pruned)))
+  end
+
+  -- Big-file guard (custom.bigfile): huge or minified files open without treesitter/syntax.
+  local bigfile = require 'custom.bigfile'
+  local long_path = vim.fn.tempname() .. '.json'
+  vim.fn.writefile({ '{"k": "' .. ('x'):rep(bigfile.MAX_LINE + 1) .. '"}' }, long_path)
+  vim.cmd.edit(long_path)
+  local long_buf = vim.api.nvim_get_current_buf()
+  if not bigfile.is_big(long_buf) then
+    h.fail 'bigfile: a minified one-line JSON file is not detected as big'
+  elseif vim.treesitter.highlighter.active[long_buf] then
+    h.fail 'bigfile: treesitter highlighting started on a big file'
+  end
+  vim.cmd 'bwipeout!'
+  local small = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(small, 0, -1, false, { 'local x = 1' })
+  if bigfile.is_big(small) then
+    h.fail 'bigfile: a one-line scratch buffer is detected as big'
+  end
+  vim.api.nvim_buf_delete(small, { force = true })
+
+  -- Idle LSP reaper (custom.lsp_idle): a client without buffers is stopped after the timeout.
+  local lsp_idle = require 'custom.lsp_idle'
+  if vim.fn.exists ':LspIdle' ~= 2 then
+    h.fail 'user command :LspIdle is not defined'
+  end
+  -- Minimal in-process server: answers initialize/shutdown, exits on `exit`.
+  local function fake_server(dispatchers)
+    local closing = false
+    return {
+      request = function(method, _, callback)
+        if method == 'initialize' then
+          callback(nil, { capabilities = {} })
+        elseif method == 'shutdown' then
+          callback(nil, vim.NIL)
+        end
+        return true, 1
+      end,
+      notify = function(method)
+        if method == 'exit' and not closing then
+          closing = true
+          dispatchers.on_exit(0, 15)
+        end
+        return true
+      end,
+      is_closing = function()
+        return closing
+      end,
+      terminate = function()
+        if not closing then
+          closing = true
+          dispatchers.on_exit(0, 15)
+        end
+      end,
+    }
+  end
+  local idle_client = vim.lsp.start({ name = 'idle-test', cmd = fake_server, root_dir = vim.fn.getcwd() }, { attach = false })
+  if idle_client then
+    local real_timeout = lsp_idle.TIMEOUT_MS
+    lsp_idle.TIMEOUT_MS = 0
+    lsp_idle.check() -- first sighting starts the idle clock
+    lsp_idle.check() -- timeout 0: stop it
+    vim.wait(1000, function()
+      return vim.lsp.get_client_by_id(idle_client) == nil
+    end)
+    if vim.lsp.get_client_by_id(idle_client) then
+      h.fail 'lsp_idle: a client with no buffers was not stopped'
+    end
+    lsp_idle.TIMEOUT_MS = real_timeout
+  else
+    h.fail 'lsp_idle: could not start the in-process test client'
+  end
 
   -- Accepting mid-word swallows a matching tail after the cursor (custom.completion_suffix).
   local suffix = require 'custom.completion_suffix'
@@ -877,11 +952,48 @@ local function run()
   if not vim.tbl_contains(yamlls.filetypes or {}, 'yaml.github') then
     h.fail(('yamlls filetypes %s lack yaml.github'):format(vim.inspect(yamlls.filetypes)))
   end
-  if next(vim.tbl_get(yamlls, 'settings', 'yaml', 'schemas') or {}) == nil then
+  -- SchemaStore catalogs are filled in by before_init, when the server starts (init.lua).
+  local function started_config(name)
+    local cfg = vim.deepcopy(vim.lsp.config[name] or {})
+    if type(cfg.before_init) == 'function' then
+      cfg.before_init({}, cfg)
+    end
+    return cfg
+  end
+  if next(vim.tbl_get(started_config 'yamlls', 'settings', 'yaml', 'schemas') or {}) == nil then
     h.fail 'yamlls has no SchemaStore schemas'
   end
-  if #(vim.tbl_get(vim.lsp.config.jsonls or {}, 'settings', 'json', 'schemas') or {}) == 0 then
+  if #(vim.tbl_get(started_config 'jsonls', 'settings', 'json', 'schemas') or {}) == 0 then
     h.fail 'jsonls has no SchemaStore schemas'
+  end
+  if vim.tbl_get(vim.lsp.config.yamlls or {}, 'settings', 'yaml', 'schemas') then
+    h.fail 'yamlls schemas are built at startup; they belong in before_init'
+  end
+
+  -- RAM: servers scoped to the files that need them (init.lua `servers`).
+  local tailwind = vim.lsp.config.tailwindcss or {}
+  if vim.tbl_contains(tailwind.filetypes or {}, 'markdown') or not vim.tbl_contains(tailwind.filetypes or {}, 'html') then
+    h.fail(('tailwindcss filetypes %s: want web files only, no markdown'):format(vim.inspect(tailwind.filetypes)))
+  end
+  local tw_root = 'unset'
+  local tw_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_name(tw_buf, vim.fn.tempname() .. '/index.html')
+  tailwind.root_dir(tw_buf, function(dir)
+    tw_root = dir
+  end)
+  vim.api.nvim_buf_delete(tw_buf, { force = true })
+  if tw_root ~= 'unset' then
+    h.fail(('tailwindcss attached outside a Tailwind project (root %s)'):format(tostring(tw_root)))
+  end
+  local ts_init = (vim.lsp.config.ts_ls or {}).init_options or {}
+  if vim.tbl_get(ts_init, 'tsserver', 'useSyntaxServer') ~= 'never' or not ts_init.disableAutomaticTypingAcquisition then
+    h.fail(('ts_ls init_options %s: want one tsserver (no syntax server, no typings installer)'):format(vim.inspect(ts_init)))
+  end
+  if ts_init.hostInfo ~= 'neovim' then
+    h.fail "ts_ls init_options lost lspconfig's hostInfo"
+  end
+  if vim.tbl_contains((vim.lsp.config.emmet_language_server or {}).filetypes or {}, 'eruby') then
+    h.fail 'emmet_language_server still has lspconfig default filetypes'
   end
   if not vim.lsp.is_enabled 'nginx_language_server' then
     h.fail 'nginx_language_server is not enabled (it is not Mason-installed, so init.lua must enable it)'

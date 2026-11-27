@@ -2,8 +2,8 @@
 -- counter for its project, and items you've accepted before get a score_offset bonus on the next
 -- completion request. Wired up in init.lua (blink's lsp/snippets transform_items + setup()).
 --
--- blink's built-in frecency isn't used: it only works with the Rust matcher (this config uses
--- the Lua one) and keeps a single global database rather than one per project.
+-- blink's built-in frecency isn't used: it keeps a single global database rather than one per
+-- project, and this works with either fuzzy matcher (Rust or Lua).
 --
 -- Stats: stdpath('state')/completion-usage/<project>-<hash>.json. Delete a file to reset it.
 local M = {}
@@ -30,6 +30,9 @@ local root_markers = {
 
 local MAX_BONUS = 12
 local WRITE_DELAY_MS = 2000
+-- Keys kept per project file; past this, the least-used ones are dropped on flush so the file
+-- (and the table loaded for every completion request) can't grow without bound.
+M.MAX_KEYS = 2000
 
 --- @type table<string, { counts: table<string, integer>, dirty: boolean }>
 local projects = {}
@@ -76,6 +79,21 @@ local function load(root)
   return project
 end
 
+--- Drop all but the `max` most-used keys of `counts` (in place).
+function M.prune(counts, max)
+  local keys = vim.tbl_keys(counts)
+  if #keys <= max then
+    return counts
+  end
+  table.sort(keys, function(a, b)
+    return counts[a] > counts[b]
+  end)
+  for i = max + 1, #keys do
+    counts[keys[i]] = nil
+  end
+  return counts
+end
+
 --- Write every project with unsaved counts (tmp file + rename, so a crash can't truncate it).
 function M.flush()
   for root, project in pairs(projects) do
@@ -84,7 +102,7 @@ function M.flush()
       local path = db_path(root)
       local f = io.open(path .. '.tmp', 'w')
       if f then
-        f:write(vim.json.encode(project.counts))
+        f:write(vim.json.encode(M.prune(project.counts, M.MAX_KEYS)))
         f:close()
         os.rename(path .. '.tmp', path)
         project.dirty = false

@@ -55,23 +55,25 @@ return {
       return ok and type(list) == 'table' and list or {}
     end
 
-    local function attach_jdtls()
-      local jdtls_ok, jdtls = pcall(require, 'jdtls')
-      if not jdtls_ok then
-        return
+    -- jdtls's install dir, launcher jar and debug/test bundles, from Mason. Resolved once per
+    -- session (registry lookups + globs), not on every Java buffer; nil until jdtls is installed.
+    local install
+    local function jdtls_install()
+      if install then
+        return install
       end
-
       local mason_registry = require 'mason-registry'
-      local jdtls_ok2, jdtls_pkg = pcall(mason_registry.get_package, 'jdtls')
-      if not jdtls_ok2 or not jdtls_pkg:is_installed() then
-        vim.notify('jdtls: Mason package not installed yet (:Mason to install)', vim.log.levels.WARN)
-        return
+      local jdtls_ok, jdtls_pkg = pcall(mason_registry.get_package, 'jdtls')
+      if not jdtls_ok or not jdtls_pkg:is_installed() then
+        return nil
       end
       local jdtls_root = jdtls_pkg:get_install_path()
 
+      local complete = true -- both bundle packages present; otherwise don't cache (Mason may still be installing them)
       local function bundle_jars(pkg_name, glob)
         local ok, pkg = pcall(mason_registry.get_package, pkg_name)
         if not ok or not pkg:is_installed() then
+          complete = false
           return {}
         end
         return vim.fn.glob(pkg:get_install_path() .. '/' .. glob, true, true)
@@ -89,6 +91,28 @@ return {
           return not vim.tbl_contains(excluded, name) and not name:match '^org%.objectweb%.asm'
         end, bundle_jars('java-test', 'extension/server/*.jar'))
       )
+
+      local result = {
+        root = jdtls_root,
+        bundles = bundles,
+        launcher = vim.fn.glob(jdtls_root .. '/plugins/org.eclipse.equinox.launcher_*.jar'),
+      }
+      install = complete and result or nil
+      return result
+    end
+
+    local function attach_jdtls()
+      local jdtls_ok, jdtls = pcall(require, 'jdtls')
+      if not jdtls_ok then
+        return
+      end
+
+      local inst = jdtls_install()
+      if not inst then
+        vim.notify('jdtls: Mason package not installed yet (:Mason to install)', vim.log.levels.WARN)
+        return
+      end
+      local jdtls_root = inst.root
 
       local java = find_java()
       if not java then
@@ -115,7 +139,13 @@ return {
           -- Indent generated code like this buffer (tabs vs. spaces, width); kept in sync per
           -- buffer by lua/custom/jdtls_indent.lua.
           format = require('custom.jdtls_indent').format_settings(0),
-          completion = { favoriteStaticMembers = {} },
+          -- Cap the list jdtls sends per request (default: unlimited, often thousands of items
+          -- that blink then has to filter on every keystroke). jdtls marks a capped list
+          -- incomplete, so typing more re-queries it.
+          completion = { favoriteStaticMembers = {}, maxResults = 100 },
+          -- The Gradle daemon jdtls's project import starts is a separate JVM that lingers for
+          -- hours; keep its heap small. (`import`, singular — unlike `imports` below.)
+          import = { gradle = { jvmArguments = '-Xmx512m' } },
           -- Left nil when empty: vim.json encodes {} as an object, but jdtls expects a list.
           imports = {
             gradle = {
@@ -145,7 +175,7 @@ return {
           '--add-opens',
           'java.base/java.lang=ALL-UNNAMED',
           '-jar',
-          vim.fn.glob(jdtls_root .. '/plugins/org.eclipse.equinox.launcher_*.jar'),
+          inst.launcher,
           '-configuration',
           jdtls_root .. '/' .. os_config,
           '-data',
@@ -156,7 +186,7 @@ return {
         -- gradle wrapper check) using only initializationOptions.settings, before the
         -- workspace/didChangeConfiguration that `settings` produces arrives.
         init_options = {
-          bundles = bundles,
+          bundles = inst.bundles,
           -- Unlocks the interactive "Generate Constructors… / toString() / hashCode() and
           -- equals()" source actions. advancedGenerateAccessorsSupport (not in nvim-jdtls's table)
           -- turns jdtls's all-fields "Generate Getters and Setters" into "Generate Getters… /
@@ -167,8 +197,10 @@ return {
         settings = settings,
         capabilities = require('blink.cmp').get_lsp_capabilities(),
         on_attach = function(_, bufnr)
+          -- Registers the Java adapter plus a dap config provider that discovers main classes when
+          -- <F5> asks for them. (setup_dap_main_class_configs() would scan the whole workspace on
+          -- every attach instead, and switch that on-demand provider off.)
           jdtls.setup_dap { hotcodereplace = 'auto' }
-          require('jdtls.dap').setup_dap_main_class_configs()
 
           local map = function(keys, func, desc)
             vim.keymap.set('n', keys, func, { buffer = bufnr, desc = 'Java: ' .. desc })
@@ -236,7 +268,11 @@ return {
     vim.lsp.commands['java.action.generateAccessorsPrompt'] = picker.generate_accessors
     vim.lsp.commands['java.action.overrideMethodsPrompt'] = picker.override_methods
 
-    vim.api.nvim_create_autocmd('FileType', { pattern = 'java', callback = attach_jdtls })
+    vim.api.nvim_create_autocmd('FileType', {
+      group = vim.api.nvim_create_augroup('custom-jdtls-attach', { clear = true }),
+      pattern = 'java',
+      callback = attach_jdtls,
+    })
     attach_jdtls()
   end,
 }

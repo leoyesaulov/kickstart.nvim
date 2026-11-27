@@ -390,7 +390,6 @@ return {
     version = '^1.0.0',
     lazy = false, -- remote plugin: its commands come from the rplugin manifest at startup
     build = ':UpdateRemotePlugins',
-    dependencies = images_supported and { '3rd/image.nvim' } or {},
     init = function()
       vim.g.molten_image_provider = images_supported and 'image.nvim' or 'none'
       vim.g.molten_auto_open_output = false -- output float only on <leader>mo
@@ -538,6 +537,9 @@ return {
   { -- Inline images (plots) via the Kitty graphics protocol
     '3rd/image.nvim',
     cond = images_supported,
+    -- Not a molten dependency (that loaded it, and its window/scroll autocmds, at every start):
+    -- lazy loads it when molten first calls require('image') to show a plot.
+    lazy = true,
     opts = {
       backend = 'kitty',
       processor = 'magick_cli', -- uses the `magick` binary, no luarocks needed
