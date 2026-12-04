@@ -72,6 +72,7 @@ table is currently `Disabled`.
 | `<leader>to` | Normal (global; loads neotest on first use) | Test: toggle output panel (neotest) | custom/plugins/testing.lua:44 | Active |
 | `<leader>tr` | Normal (global; loads neotest on first use) | Test: run nearest (neotest) | custom/plugins/testing.lua:16 | Active |
 | `<leader>ts` | Normal (global; loads neotest on first use) | Test: toggle summary panel (neotest) | custom/plugins/testing.lua:37 | Active |
+| `<leader>tu` | Normal | Toggle the IntelliJ-style "N usages" line above every function/method (on by default) | init.lua:277 | Active |
 | `<leader>tt` | Normal | Toggle integrated terminal (toggleterm) | custom/plugins/ui.lua:58 | Active |
 | `<leader>w` | Normal (bufferline) | Close the current tab and go back to the previously used one (MRU order, keeps splits; autosaves, or asks to save if autosave is off) | custom/plugins/ui.lua:21 | Active |
 | `<leader>W` | Normal (bufferline) | Reopen the last closed tab (repeat for older ones, like Ctrl+Shift+T) | custom/plugins/ui.lua:28 | Active |
@@ -95,6 +96,7 @@ table is currently `Disabled`.
 | `<C-n>` / `<C-p>`, `<Down>` / `<Up>` | Insert (blink.cmp) | Select next / previous completion item | blink.cmp default | Active |
 | `<C-space>` | Insert (blink.cmp) | Open completion menu / toggle docs if open (docs also open by themselves after 500ms) | blink.cmp default | Active |
 | `<C-w>d` | Normal | Show diagnostics under cursor in a float (cursor line already shows them wrapped below the code) | Neovim built-in | Active |
+| `<LeftMouse>` | Normal (on an "N usages" line, LSP buffers) | Click the usage count above a function to list its usages (same as `gru`); clicks anywhere else work as usual | custom/usage_lens.lua:512 | Active |
 | `<C-y>` | Insert (blink.cmp) | Accept selected completion | blink.cmp default | Active |
 | `<Tab>` / `<S-Tab>` | Insert, Select (blink.cmp) | Move through snippet placeholders (keeps current placeholder text) | blink.cmp default | Active |
 | `<Tab>` | Normal (bufferline) | Next buffer tab | custom/plugins/ui.lua:18 | Active |
@@ -122,6 +124,7 @@ table is currently `Disabled`.
 | `grn` | Normal | LSP rename symbol | init.lua:590 | Active |
 | `grr` | Normal | LSP goto references | init.lua:597 | Active |
 | `grt` | Normal | LSP goto type definition | init.lua:629 | Active |
+| `gru` | Normal | LSP: list the usages of the function on this line (signature/annotations) or around the cursor in Telescope; jumps straight there if there is one (usage lens) | custom/usage_lens.lua:509 | Active |
 | `K` | Normal | LSP hover: docs for the symbol under the cursor in a bordered float; press again to jump into it (`q` closes) | init.lua:584-586 | Active |
 | `sa}` (linewise) | Normal (`saip}`, `sa2j}`), Visual-line (mini.surround default) | Wrap lines in `{`/`}` on their own lines and indent them (`respect_selection_type`) | mini.surround default | Active |
 | `saiw)` | Normal (mini.surround default) | Surround add around inner word with `)` | mini.surround default | Active |
@@ -133,7 +136,7 @@ table is currently `Disabled`.
 **Keymap namespace notes** (checked while adding the rows above, to avoid silent prefix-shadowing):
 - `<leader>b` / `<leader>B` are complete bindings (debug breakpoints) — bufferline deliberately
   avoids a `<leader>b*` prefix and uses bare `<Tab>`/`<S-Tab>` instead.
-- `<leader>t*` now holds `th`, `ta`, `tb`, `tD`, `tj`, `tt`, `tr`, `tf`, `td`, `ts`, `to` — all distinct at
+- `<leader>t*` now holds `th`, `ta`, `tb`, `tD`, `tj`, `tu`, `tt`, `tr`, `tf`, `td`, `ts`, `to` — all distinct at
   the second character (or distinguished by case, e.g. `tb` vs `tD`/`td`), so none shadows another.
 - `<leader>x*` (trouble) and `<leader>j*` (Java) and `<leader>c*` (`cv`, venv) and `<leader>g*`
   (`gg`, lazygit) were previously unused prefixes.

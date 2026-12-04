@@ -271,6 +271,13 @@ require('custom.diagnostic_wrap').setup()
 -- Stop language servers that have had no buffers for 5 minutes (RAM; restarted on demand).
 require('custom.lsp_idle').setup()
 
+-- IntelliJ-style "N usages" line above every function/method (any LSP); `gru` or a click on it
+-- lists them.
+require('custom.usage_lens').setup()
+vim.keymap.set('n', '<leader>tu', function()
+  require('custom.usage_lens').toggle()
+end, { desc = '[T]oggle [U]sage counts above functions' })
+
 -- Autosave when you leave a file (window move, buffer switch, focus loss, :q), not on <Esc>.
 require('custom.autosave').setup()
 vim.keymap.set('n', '<leader>ta', function()

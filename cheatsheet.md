@@ -23,7 +23,7 @@ Leader key: `<Space>` &nbsp;|&nbsp; Localleader: `<Space>` &nbsp;|&nbsp; Plugin 
 2. [Core / Window Navigation](#core--window-navigation)
 3. [Everyday Editing](#everyday-editing) — commenting, undo, clipboard, search & replace, autosave, macros
 4. [Search & Telescope](#search--telescope)
-5. [LSP](#lsp)
+5. [LSP](#lsp) — goto/rename/actions, IntelliJ-style usage counts
 6. [Formatting](#formatting)
 7. [Linting](#linting)
 8. [Completion (blink.cmp)](#completion-blinkcmp)
@@ -287,11 +287,27 @@ plain text: no treesitter, syntax or indent guides (`lua/custom/bigfile.lua`).
 | `grd` | Normal | Goto definition (jump back with `<C-t>`) |
 | `grD` | Normal | Goto declaration |
 | `grt` | Normal | Goto type definition |
+| `gru` | Normal | List the usages of the function on this line (or the one the cursor is in); jumps if there's only one |
 | `gO` | Normal | Open document symbols (only mapped if the server supports them) |
 | `gW` | Normal | Open workspace symbols |
 | `<leader>th` | Normal | Toggle inlay hints (if server supports it) |
+| `<leader>tu` | Normal | Toggle the "N usages" lines above functions |
 
 **Behavior:** hovering the cursor briefly highlights other references to the symbol under it (clears on cursor move).
+
+### Usages (IntelliJ-style)
+
+Every function, method and constructor gets a dim **`3 usages`** line above its signature (above
+its `@annotations` / `@decorators`), in any language whose server can find references: Java,
+Python, TS/JS, Lua, Go, C/C++, ... (`lua/custom/usage_lens.lua`). A function on line 1 shows the
+count at the end of the line instead.
+
+- **Open them:** click the `N usages` line, or press `gru` on the signature line or anywhere inside
+  the function. Telescope lists the usages, or jumps straight there when there is only one.
+- **When counts update:** a function's count is fetched when it scrolls into view, and fetched
+  again after edits, saves and buffer switches. A project jdtls is still importing shows low
+  counts until the import is done.
+- `<leader>tu` hides or shows them.
 
 ## Formatting
 

@@ -255,6 +255,102 @@ local function run()
     h.fail 'lsp_idle: could not start the in-process test client'
   end
 
+  -- Usage lens (custom.usage_lens): "N usages" above functions, from documentSymbol + references.
+  local usage_lens = require 'custom.usage_lens'
+  local ul_file = vim.fn.tempname() .. '.txt'
+  vim.fn.writefile({
+    'function top() end', -- 1: count goes at the end of line 1
+    'local function foo()', -- 2
+    'end',
+    '@decor', -- 4: lens goes above the decorator, not between it and the signature
+    'function bar()', -- 5
+    'end',
+    'vim.cb(function() end)', -- 7: anonymous callback lua_ls names after the call: no lens
+  }, ul_file)
+  vim.cmd.edit(ul_file)
+  local ul_buf = vim.api.nvim_get_current_buf()
+  local ul_uri = vim.uri_from_fname(ul_file)
+  local function fn_sym(name, line, char, last)
+    local pos = { line = line, character = char }
+    return {
+      name = name,
+      kind = 12,
+      range = { start = { line = line, character = 0 }, ['end'] = { line = last, character = 3 } },
+      selectionRange = { start = pos, ['end'] = pos },
+    }
+  end
+  local function loc(line, char)
+    return { uri = ul_uri, range = { start = { line = line, character = char }, ['end'] = { line = line, character = char + 3 } } }
+  end
+  -- References per name line; foo's list also has its own declaration, which must not count.
+  local refs = { [0] = {}, [1] = { loc(1, 15), loc(5, 2), loc(6, 2) }, [4] = { loc(2, 0) } }
+  local function lens_server(dispatchers)
+    local closing = false
+    return {
+      request = function(method, params, callback)
+        if method == 'initialize' then
+          callback(nil, { capabilities = { documentSymbolProvider = true, referencesProvider = true } })
+        elseif method == 'textDocument/documentSymbol' then
+          callback(nil, { fn_sym('top', 0, 9, 0), fn_sym('foo', 1, 15, 2), fn_sym('bar', 4, 9, 5), fn_sym('vim.cb', 6, 7, 6) })
+        elseif method == 'textDocument/references' then
+          callback(nil, refs[params.position.line] or { loc(0, 0), loc(0, 1), loc(0, 2), loc(0, 3), loc(0, 4) })
+        elseif method == 'shutdown' then
+          callback(nil, vim.NIL)
+        end
+        return true, 1
+      end,
+      notify = function(method)
+        if method == 'exit' and not closing then
+          closing = true
+          dispatchers.on_exit(0, 15)
+        end
+        return true
+      end,
+      is_closing = function()
+        return closing
+      end,
+      terminate = function()
+        closing = true
+      end,
+    }
+  end
+  local lens_client = vim.lsp.start { name = 'usage-lens-test', cmd = lens_server, root_dir = vim.fn.fnamemodify(ul_file, ':h') }
+  local function lenses()
+    local found = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(ul_buf, usage_lens.ns, 0, -1, { details = true })) do
+      local d = m[4]
+      found[m[2] + 1] = d.virt_text and ('eol:' .. vim.trim(d.virt_text[1][1])) or d.virt_lines[1][2][1]
+    end
+    return found
+  end
+  local want = { [1] = 'eol:no usages', [2] = '2 usages', [4] = '1 usage' }
+  vim.wait(3000, function()
+    return vim.deep_equal(lenses(), want)
+  end, 50)
+  if not vim.deep_equal(lenses(), want) then
+    h.fail('usage_lens: expected lenses ' .. vim.inspect(want) .. ', got ' .. vim.inspect(lenses()))
+  end
+  if vim.fn.maparg('gru', 'n') == '' then
+    h.fail 'usage_lens: gru is not mapped in an LSP buffer'
+  end
+  -- gru on the decorator line asks for bar's references from its name, then puts the cursor back.
+  local builtin = require 'telescope.builtin'
+  local real_refs, asked_at = builtin.lsp_references, nil
+  builtin.lsp_references = function()
+    asked_at = vim.api.nvim_win_get_cursor(0)
+  end
+  vim.api.nvim_win_set_cursor(0, { 4, 2 })
+  usage_lens.open(ul_buf, 4)
+  builtin.lsp_references = real_refs
+  if not vim.deep_equal(asked_at, { 5, 9 }) or not vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 4, 2 }) then
+    h.fail(('usage_lens: open() asked at %s (want {5, 9}), cursor left at %s'):format(vim.inspect(asked_at), vim.inspect(vim.api.nvim_win_get_cursor(0))))
+  end
+  if lens_client then
+    vim.lsp.get_client_by_id(lens_client):stop(true)
+  end
+  vim.api.nvim_buf_delete(ul_buf, { force = true })
+  vim.fn.delete(ul_file)
+
   -- Accepting mid-word swallows a matching tail after the cursor (custom.completion_suffix).
   local suffix = require 'custom.completion_suffix'
   local function edit(s, e, text)
